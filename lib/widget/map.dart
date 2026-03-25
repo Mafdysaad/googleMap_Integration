@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+
 import 'package:google_maps_with_flutter/modle/placesmodle.dart';
+import 'package:google_maps_with_flutter/utils/locationServices/locationservice.dart';
 import 'package:location/location.dart';
 
 class MainMap extends StatefulWidget {
@@ -14,12 +16,15 @@ class MainMap extends StatefulWidget {
 class _MainMapState extends State<MainMap> {
   late CameraPosition initialpostion;
   GoogleMapController? googlcontroller;
+  late Locationservice locationservices;
+  bool isfirstCall = true;
 
   @override
   void initState() {
+    locationservices = Locationservice();
     initialpostion = CameraPosition(
       target: LatLng(25.259899576241615, 55.356725876225106),
-      zoom: 20,
+      zoom: 1,
     );
 
     initialMarker();
@@ -37,6 +42,7 @@ class _MainMapState extends State<MainMap> {
     super.dispose();
   }
 
+  // Load Map Style From Assets as Json file
   void loadeMapStyle() async {
     var mapstyle = await DefaultAssetBundle.of(
       context,
@@ -83,6 +89,7 @@ class _MainMapState extends State<MainMap> {
       ],
     );
   }
+  //------------------- UI Modifications ------------//
 
   void initialMarker() async {
     BitmapDescriptor customMarkIcon = await BitmapDescriptor.asset(
@@ -190,56 +197,47 @@ class _MainMapState extends State<MainMap> {
     );
     circles.add(lulu_market);
   }
-
-  Future<void> checkandRequesrService() async {
-    var isenable = await location.serviceEnabled();
-    if (!isenable) {
-      isenable = await location.requestService();
-      if (!isenable) {
-        // to Doe some thing
-      }
-    }
-  }
-
-  Future<bool> checkandRequesrPermission() async {
-    var haspermission = await location.hasPermission();
-    if (haspermission == PermissionStatus.denied) {
-      haspermission = await location.requestPermission();
-      if (haspermission != PermissionStatus.granted) {
-        return false;
-      }
-    }
-    if (haspermission == PermissionStatus.deniedForever) {
-      return false;
-    } else {
-      return true;
-    }
-  }
-
-  void getLocation() {
-    location.changeSettings(distanceFilter: 2);
-    location.onLocationChanged.listen((postionLatlang) {
-      var locationmarker = Marker(
-        markerId: MarkerId('Location_Marker'),
-        position: LatLng(postionLatlang.latitude!, postionLatlang.longitude!),
-      );
-      mapMarkers.add(locationmarker);
-      setState(() {});
-      googlcontroller?.animateCamera(
-        CameraUpdate.newLatLng(
-          LatLng(postionLatlang.latitude!, postionLatlang.longitude!),
-        ),
-      );
-    });
-  }
+  //-------------------------------------------------//
 
   Future<void> updatepostion() async {
-    await checkandRequesrService();
-    bool permission = await checkandRequesrPermission();
+    await locationservices.checkAndRequestLocationService();
+    bool permission = await locationservices
+        .checkAndRequestLocationPermission();
     if (permission) {
-      getLocation();
+      locationservices.getRealTimeLocation((postionLatlang) {
+        addMarker(LatLng(postionLatlang.latitude!, postionLatlang.longitude!));
+        setCameraPosition(postionLatlang);
+      });
     } else {
       //show dialog
     }
+  }
+
+  void setCameraPosition(LocationData locationdata) {
+    if (isfirstCall) {
+      CameraPosition newCamerposition = CameraPosition(
+        target: LatLng(locationdata.latitude!, locationdata.longitude!),
+        zoom: 17,
+      );
+      googlcontroller?.animateCamera(
+        CameraUpdate.newCameraPosition(newCamerposition),
+      );
+      isfirstCall = false;
+    } else {
+      googlcontroller?.animateCamera(
+        CameraUpdate.newLatLng(
+          LatLng(locationdata.latitude!, locationdata.longitude!),
+        ),
+      );
+    }
+  }
+
+  void addMarker(LatLng latlng) {
+    var locationmarker = Marker(
+      markerId: MarkerId('Location_Marker'),
+      position: latlng,
+    );
+    mapMarkers.add(locationmarker);
+    setState(() {});
   }
 }
